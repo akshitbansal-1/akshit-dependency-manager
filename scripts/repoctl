@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage:
+  repoctl publish --group com.example --artifact auth-lib --version 1.0.0 --file auth-lib.jar [--pom auth-lib.pom] [--url http://localhost:8080/repo] [--token TOKEN]
+EOF
+}
+
+if [[ "${1:-}" != "publish" ]]; then
+  usage
+  exit 1
+fi
+
+GROUP=""
+ARTIFACT=""
+VERSION=""
+FILE=""
+POM=""
+URL="${REPO_URL:-http://localhost:8080/repo}"
+TOKEN="${REPO_TOKEN:-}"
+
+shift
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --group) GROUP="$2"; shift 2;;
+    --artifact) ARTIFACT="$2"; shift 2;;
+    --version) VERSION="$2"; shift 2;;
+    --file) FILE="$2"; shift 2;;
+    --pom) POM="$2"; shift 2;;
+    --url) URL="$2"; shift 2;;
+    --token) TOKEN="$2"; shift 2;;
+    *) echo "Unknown arg: $1"; usage; exit 1;;
+  esac
+done
+
+if [[ -z "$GROUP" || -z "$ARTIFACT" || -z "$VERSION" || -z "$FILE" ]]; then
+  usage
+  exit 1
+fi
+
+if [[ -z "$TOKEN" ]]; then
+  echo "REPO_TOKEN or --token is required"
+  exit 1
+fi
+
+GROUP_PATH="${GROUP//./\/}"
+TARGET_BASE="$URL/$GROUP_PATH/$ARTIFACT/$VERSION"
+
+JAR_NAME="${ARTIFACT}-${VERSION}.jar"
+POM_NAME="${ARTIFACT}-${VERSION}.pom"
+
+curl -f -X PUT \
+  -H "Authorization: Bearer $TOKEN" \
+  --data-binary "@$FILE" \
+  "$TARGET_BASE/$JAR_NAME"
+
+if [[ -n "$POM" ]]; then
+  curl -f -X PUT \
+    -H "Authorization: Bearer $TOKEN" \
+    --data-binary "@$POM" \
+    "$TARGET_BASE/$POM_NAME"
+else
+  TMP_POM="$(mktemp)"
+  cat > "$TMP_POM" <<EOF
+<project>
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>$GROUP</groupId>
+  <artifactId>$ARTIFACT</artifactId>
+  <version>$VERSION</version>
+</project>
+EOF
+  curl -f -X PUT \
+    -H "Authorization: Bearer $TOKEN" \
+    --data-binary "@$TMP_POM" \
+    "$TARGET_BASE/$POM_NAME"
+  rm -f "$TMP_POM"
+fi
+
+echo "Published $GROUP:$ARTIFACT:$VERSION to $URL"

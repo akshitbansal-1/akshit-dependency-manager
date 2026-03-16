@@ -1,0 +1,18 @@
+plugins {
+    id 'java'
+}
+
+repositories {
+    maven {
+        url = uri("http://localhost:8080/repo")
+        credentials {
+            username = "token"
+            password = System.getenv("REPO_TOKEN")
+        }
+    }
+    mavenCentral()
+}
+
+dependencies {
+    implementation "com.example:auth-lib:1.0.0"
+}

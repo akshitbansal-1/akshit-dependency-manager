@@ -1,0 +1,59 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: repo
+      POSTGRES_USER: repo
+      POSTGRES_PASSWORD: repo
+    ports:
+      - "7432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "10000:9000"
+      - "10001:9001"
+    volumes:
+      - minio-data:/data
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      - minio
+    entrypoint: ["/bin/sh", "-c"]
+    command: >
+      "until /usr/bin/mc alias set local http://minio:9000 minioadmin minioadmin; do sleep 1; done;
+       /usr/bin/mc mb -p local/repo || true;"
+
+#  app:
+#    build:
+#      context: .
+#      dockerfile: docker/Dockerfile
+#    depends_on:
+#      - postgres
+#      - minio-init
+#    environment:
+#      DB_URL: jdbc:postgresql://postgres:5432/repo
+#      DB_USER: repo
+#      DB_PASSWORD: repo
+#      S3_ENDPOINT: http://minio:9000
+#      S3_ACCESS_KEY: minioadmin
+#      S3_SECRET_KEY: minioadmin
+#      S3_BUCKET: repo
+#      JWT_SECRET: change-me
+#      GOOGLE_CLIENT_ID: ""
+#      GOOGLE_CLIENT_SECRET: ""
+#    ports:
+#      - "8080:8080"
+
+volumes:
+  postgres-data:
+  minio-data:
